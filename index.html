@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voice reminders</title>
+<meta name="claude:search" content="A personal to-do and reminder app you can speak into. Say a task such as 'call the bank tomorrow at 5 pm' and it becomes a reminder with a date and time; tasks with no time default to 10 AM the next morning. Live tasks show in one list, completed ones get a green tick and move to a Done list grouped by date. A Notes tab keeps spoken thoughts as text notes. Like a voice-driven to-do list or reminders app.">
+<meta name="theme-color" content="#0b4f8a">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Reminders">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--soft:light-dark(#5b6170,#9aa1b2);--line:light-dark(#e3e5ea,#262b36);--card:light-dark(#f6f7f9,#171b23);--blue:light-dark(#0b4f8a,#5aa2e6);--band:light-dark(#0b4f8a,#0c2a47);--red:light-dark(#c1121f,#ff5a66);--green:light-dark(#1a7f37,#3fb950);--gbg:light-dark(#e8f5ec,#12261a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Literata,Georgia,serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:44px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff;padding:22px 0 64px}
+header h1{font-size:clamp(32px,7vw,44px);line-height:1.05;margin:0;font-weight:700}
+header p{margin:6px 0 0;opacity:.85}
+.nbtn{margin-top:10px;background:#fff;color:#0b4f8a;border-radius:999px;padding:0 16px;font-weight:600}
+</style>
+<header><div class="wrap"><h1>My reminders</h1><p id="sub">Speak a task, and I'll remind you.</p><button id="notif" class="nbtn" hidden>Turn on notifications</button></div></header>
+
+<style>
+.comp{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:-48px;box-shadow:0 10px 30px rgb(0 0 0/.12)}
+.row{display:flex;gap:10px;align-items:center}
+#mic{flex:none;width:64px;height:64px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center}
+#mic svg{width:28px;height:28px}
+#mic.on{animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgb(193 18 31/.5)}100%{box-shadow:0 0 0 18px rgb(193 18 31/0)}}
+#say{flex:1;font-size:17px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:52px}
+#hint{color:var(--soft);font-size:14px;margin:8px 2px 0;min-height:21px}
+.prev{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--card);font-size:15px}
+.prev b{color:var(--blue)}
+.prev small{display:block;color:var(--soft);font-size:13px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.btn{padding:0 18px;border-radius:999px;border:1px solid var(--line);font-weight:600}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.mode{display:inline-flex;background:var(--card);border-radius:999px;padding:3px;margin-bottom:12px}
+.mode button{min-height:38px;padding:0 16px;border-radius:999px;font-weight:600;color:var(--soft)}
+.mode button[aria-checked=true]{background:var(--blue);color:#fff}
+.said{font-size:13px;color:var(--soft);font-style:italic;overflow-wrap:anywhere}
+.note{padding:12px 0;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:flex-start}
+.note .ttl{white-space:pre-wrap}
+#when{font-size:16px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card);min-height:44px}
+</style>
+<main class="wrap">
+<section class="comp" aria-label="New reminder">
+  <div class="mode" role="radiogroup" aria-label="Save as"><button id="mTask" role="radio" aria-checked="true">Reminder</button><button id="mNote" role="radio" aria-checked="false">Note</button></div>
+  <div class="row">
+    <button id="mic" aria-label="Speak a task"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <input id="say" type="text" autocomplete="off" placeholder="e.g. Call the bank tomorrow at 5 pm">
+  </div>
+  <p id="hint">Tap the red mic and speak.</p>
+  <div class="prev" id="prev" hidden></div>
+  <div class="acts">
+    <button class="btn pri" id="add">Set reminder</button>
+    <button class="btn" id="pick">Schedule later…</button>
+    <input id="when" type="datetime-local" hidden aria-label="Reminder date and time">
+  </div>
+</section>
+
+<style>
+.tabs{display:flex;gap:6px;margin:26px 0 8px;border-bottom:1px solid var(--line)}
+.tab{padding:0 14px;font-weight:600;color:var(--soft);border-bottom:3px solid transparent;margin-bottom:-1px}
+.tab[aria-selected=true]{color:var(--ink);border-color:var(--blue)}
+.tab span{font-weight:400;font-size:14px;margin-left:4px}
+.task{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.chk{flex:none;width:44px;height:44px;display:grid;place-items:center}
+.chk i{width:26px;height:26px;border-radius:50%;border:2px solid var(--soft);display:grid;place-items:center}
+.chk.done i{background:var(--green);border-color:var(--green)}
+.chk i svg{width:16px;height:16px;opacity:0}
+.chk.done i svg,.chk:hover i svg{opacity:1}
+.chk:not(.done):hover i{border-color:var(--green)}
+.chk:not(.done):hover svg{stroke:var(--green)}
+.body{flex:1}
+.ttl{font-size:17px;overflow-wrap:anywhere}
+.due{font-size:13px;color:var(--soft)}
+.due.today{color:var(--blue);font-weight:600}
+.due.late{color:var(--red);font-weight:600}
+.mini{font-size:14px;padding:0 10px;color:var(--blue);font-weight:600}
+.x{width:40px;color:var(--soft);font-size:22px}
+.day{margin:22px 0 4px;font-size:15px;color:var(--green);font-weight:700}
+.empty{color:var(--soft);padding:28px 4px;text-align:center}
+.done-row .ttl{color:var(--soft)}
+#sync{color:var(--soft);font-size:13px;margin:24px 0 40px}
+</style>
+<div class="tabs" role="tablist">
+  <button class="tab" role="tab" id="tLive" aria-selected="true">Live<span id="nLive"></span></button>
+  <button class="tab" role="tab" id="tDone" aria-selected="false">Done<span id="nDone"></span></button>
+  <button class="tab" role="tab" id="tNotes" aria-selected="false">Notes<span id="nNotes"></span></button>
+</div>
+<div id="list"></div>
+<p id="sync">Reminders ring while this page is open.</p>
+</main>
+
+<style>
+.ov{position:fixed;inset:0;background:rgb(0 0 0/.45);display:grid;place-items:end center;z-index:9;padding:12px}
+.ov[hidden]{display:none}
+.sheet{background:var(--bg);width:100%;max-width:480px;border-radius:20px;padding:20px;box-shadow:0 20px 50px rgb(0 0 0/.3)}
+.sheet h2{margin:0 0 4px;font-size:22px;line-height:1.2}
+.sheet p{margin:0 0 14px;color:var(--soft)}
+.opts{display:grid;gap:8px}
+.opts .btn{text-align:start;border-radius:12px}
+.ring{color:var(--red);font-weight:700;font-size:14px;margin:0 0 6px}
+</style>
+<div class="ov" id="alarm" hidden role="dialog" aria-modal="true" aria-labelledby="aT">
+  <div class="sheet">
+    <p class="ring">Reminder</p>
+    <h2 id="aT"></h2>
+    <p id="aW"></p>
+    <div class="opts">
+      <button class="btn pri" id="aDone">Mark done</button>
+      <button class="btn" id="aSnz">Snooze 10 minutes</button>
+      <button class="btn" id="aLater">Schedule later…</button>
+    </div>
+  </div>
+</div>
+<div class="ov" id="later" hidden role="dialog" aria-modal="true" aria-labelledby="lT">
+  <div class="sheet">
+    <h2 id="lT">Schedule later</h2>
+    <p id="lW"></p>
+    <div class="opts" id="lOpts"></div>
+    <div class="acts"><input id="lWhen" type="datetime-local" aria-label="Pick date and time"><button class="btn pri" id="lSave">Save</button><button class="btn" id="lX">Cancel</button></div>
+  </div>
+</div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='rem.tasks.v1';
+const p2=n=>String(n).padStart(2,'0');
+const toInput=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const sod=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x};
+const dayDiff=d=>Math.round((sod(d)-sod(new Date()))/864e5);
+const tm=d=>d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+const dayName=d=>{const n=dayDiff(d);return n===0?'Today':n===1?'Tomorrow':n===-1?'Yesterday':d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})};
+const fmt=ms=>{const d=new Date(ms);return dayName(d)+', '+tm(d)};
+
+let tasks=[],tab='live',db=null,uid=null;
+try{tasks=JSON.parse(localStorage.getItem(KEY)||'[]')||[]}catch(e){}
+const cache=()=>{try{localStorage.setItem(KEY,JSON.stringify(tasks))}catch(e){}};
+const put=t=>{const i=tasks.findIndex(x=>x.id===t.id);if(i<0)tasks.push(t);else tasks[i]=t;cache();render();if(db&&uid)db.doc('data/users/'+uid+'/'+t.id).set(t).catch(()=>{})};
+const drop=id=>{tasks=tasks.filter(x=>x.id!==id);cache();render();if(db&&uid)db.doc('data/users/'+uid+'/'+id).delete().catch(()=>{})};
+const get=id=>tasks.find(x=>x.id===id);
+
+/* ---------- speech text -> task + time ---------- */
+const MON=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+const DAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const NW={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,ten:10,fifteen:15,twenty:20,thirty:30,forty:40,'forty five':45,'half an':.5,'half a':.5};
+const PART={morning:9,afternoon:14,evening:18,night:20,noon:12,midday:12};
+function parse(raw){
+  const now=new Date();
+  let t=' '+raw.replace(/(\d)\s*([ap])\.?\s*m\.?(?=\W|$)/gi,'$1$2m')+' ';
+  const cut=re=>{const m=t.match(re);if(m)t=t.replace(m[0],' ');return m};
+  cut(/^\s*(please\s+)?(remind me( to| about| that)?|set (a )?reminder( to| for)?|add (a )?(task|reminder)( to)?)\s/i);
+  let due=null,dayOff=null,date=null,h=null,mi=0,ap='',part=null,m;
+  m=cut(/\s(in|after) (\d+|forty five|half an?|an?|one|two|three|four|five|six|ten|fifteen|twenty|thirty|forty) (minutes?|mins?|hours?|hrs?)(?=\W)/i);
+  if(m){const n=isNaN(m[2])?NW[m[2].toLowerCase()]:+m[2];due=now.getTime()+n*(/^h/i.test(m[3])?36e5:6e4)}
+  if(cut(/\s(on )?(the )?day after tomorrow(?=\W)/i))dayOff=2;
+  else if(cut(/\s(tomorrow|tmrw|tomorow)(?=\W)/i))dayOff=1;
+  else if(cut(/\stoday(?=\W)/i))dayOff=0;
+  if(cut(/\stonight(?=\W)/i)){dayOff=dayOff??0;part='night'}
+  m=cut(/\s(on |this |next |coming )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)(?=\W)/i);
+  if(m){let d=(DAYS.indexOf(m[2].toLowerCase())-now.getDay()+7)%7;dayOff=d===0?7:d}
+  let day=0,mon=-1;
+  m=cut(/\s(on )?(the )?(\d{1,2})(st|nd|rd|th)?( of)? (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?=\W)/i);
+  if(m){day=+m[3];mon=MON.indexOf(m[6].slice(0,3).toLowerCase())}
+  else if(m=cut(/\s(on )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (\d{1,2})(st|nd|rd|th)?(?=\W)/i)){day=+m[3];mon=MON.indexOf(m[2].slice(0,3).toLowerCase())}
+  else if(m=cut(/\son the (\d{1,2})(st|nd|rd|th)(?=\W)/i)){day=+m[1];mon=now.getMonth();if(day<now.getDate())mon++}
+  if(day>0&&day<32){date=new Date(now.getFullYear(),mon,day);if(date<sod(now))date.setFullYear(date.getFullYear()+1)}
+  m=cut(/\s(in the |this |at )?(morning|afternoon|evening|night|noon|midday)(?=\W)/i);
+  if(m)part=m[2].toLowerCase();
+  m=cut(/\s(?:at|by|around|before|@) (\d{1,2})(?:[:.](\d{2}))? ?(am|pm|o'?clock)?(?=\W)/i)||cut(/\s(\d{1,2})(?:[:.](\d{2}))? ?(am|pm)(?=\W)/i)||cut(/\s(\d{1,2}):(\d{2})(?=\W)/);
+  if(m){h=+m[1];mi=+(m[2]||0);ap=(m[3]||'').toLowerCase();if(h>23||mi>59)h=null}
+  if(h!=null){
+    if(ap==='pm'&&h<12)h+=12;else if(ap==='am'&&h===12)h=0;
+    else if(ap!=='am'&&ap!=='pm'&&h<12){if(part&&part!=='morning')h+=12;else if(!part&&h>=1&&h<=6)h+=12}
+  }else if(part)h=PART[part];
+  const timeGiven=due!=null||h!=null;
+  if(due==null){
+    let base=null;
+    if(date)base=new Date(date);
+    else if(dayOff!=null){base=new Date(now);base.setDate(base.getDate()+dayOff)}
+    if(!base&&h==null){base=new Date(now);base.setDate(base.getDate()+1)}
+    if(h==null){h=10;mi=0}
+    if(!base){base=new Date(now);base.setHours(h,mi,0,0);if(base<=now)base.setDate(base.getDate()+1)}
+    else base.setHours(h,mi,0,0);
+    due=base.getTime();
+    if(due<=now.getTime())due=now.getTime()+36e5;
+  }
+  let title=t.replace(/\s+/g,' ').trim().replace(/^(to|that|about)\s+/i,'').replace(/\s+(at|on|by|in|for|and)$/i,'').trim();
+  if(!title)title=raw.trim();
+  title=title.charAt(0).toUpperCase()+title.slice(1);
+  return{title,due,timeGiven};
+}
+
+/* ---------- composer ---------- */
+const say=$('say'),when=$('when'),prev=$('prev'),hint=$('hint'),mic=$('mic');
+let picked=false;
+let mode='task';
+function setMode(m){mode=m;$('mTask').setAttribute('aria-checked',m==='task');$('mNote').setAttribute('aria-checked',m==='note');$('add').textContent=m==='task'?'Set reminder':'Save note';$('pick').hidden=m!=='task';if(m!=='task')when.hidden=true;say.placeholder=m==='task'?'e.g. Call the bank tomorrow at 5 pm':'Say or type anything to keep as a note';preview()}
+$('mTask').onclick=()=>setMode('task');$('mNote').onclick=()=>setMode('note');
+function preview(){
+  const v=say.value.trim();
+  if(!v||mode==='note'){prev.hidden=true;return null}
+  const p=parse(v);
+  if(picked&&when.value){const d=new Date(when.value);if(!isNaN(d)){p.due=d.getTime();p.timeGiven=true}}
+  prev.hidden=false;
+  prev.innerHTML=`${esc(p.title)} · <b>${esc(fmt(p.due))}</b>`+(p.timeGiven?'':`<small>No time said, so I'll remind you at 10:00 AM the next morning.</small>`);
+  if(!picked)when.value=toInput(new Date(p.due));
+  return p;
+}
+say.addEventListener('input',preview);
+say.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();add()}});
+when.addEventListener('input',()=>{picked=true;preview()});
+$('pick').onclick=()=>{when.hidden=!when.hidden;if(!when.hidden){if(!when.value)when.value=toInput(new Date(Date.now()+36e5));when.focus()}};
+function add(){
+  if(dict&&listening)dict.stop().catch(()=>{});
+  const raw=say.value.trim();if(!raw){say.focus();return}
+  const nid=(k)=>k+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  if(mode==='note'){put({id:nid('n'),kind:'note',text:raw,created:Date.now()});say.value='';base='';hint.textContent='Note saved in the Notes tab.';tab='notes';render();return}
+  const p=preview();
+  put({id:nid('t'),kind:'task',text:p.title,said:raw,due:p.due,created:Date.now(),done:false,doneAt:null,fired:false});
+  say.value='';base='';picked=false;when.value='';when.hidden=true;prev.hidden=true;
+  hint.textContent='Reminder set. Speak the next one whenever you like.';
+  tab='live';render();
+}
+$('add').onclick=add;
+
+/* ---------- voice ---------- */
+let dict=null,listening=false,base='',dictReady=false;
+const noVoice=window.claude?.use?'Voice works in Chrome or the Claude desktop app. On your phone, tap the microphone key on your keyboard and speak into the box.':'Voice typing isn\'t supported in this browser. Tap the microphone key on your keyboard instead.';
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function nativeDict(){
+  let rec=null,st=null,pt=null,ft=null;
+  return{onPartial:f=>pt=f,onFinal:f=>ft=f,onState:f=>st=f,
+    start(){return new Promise((ok,no)=>{rec=new SR();rec.lang=navigator.language||'en-IN';rec.interimResults=true;rec.continuous=true;
+      rec.onstart=()=>{st?.({state:'listening'});ok()};
+      rec.onresult=e=>{let fin='',part='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=r[0].transcript;else part+=r[0].transcript}if(fin)ft?.({text:fin.trim()});else pt?.({text:part.trim()})};
+      rec.onerror=e=>{st?.({state:'idle',reason:e.error});if(e.error==='not-allowed')no({code:'not_granted'})};
+      rec.onend=()=>st?.({state:'idle',reason:'stopped'});
+      try{rec.start()}catch(err){no(err)}})},
+    stop(){try{rec?.stop()}catch(e){}return Promise.resolve()}};
+}
+const setupDict=d=>{
+    dictReady=true;dict=d;
+    if(!d){hint.textContent=noVoice;return}
+    d.onPartial(({text})=>{say.value=(base+' '+text).trim();preview()});
+    d.onFinal(({text})=>{base=(base+' '+text).trim();say.value=base;preview()});
+    d.onState(({state})=>{listening=state==='listening';mic.classList.toggle('on',listening);mic.setAttribute('aria-label',listening?'Stop listening':'Speak a task');hint.textContent=listening?'Listening… tap the mic again when you finish.':(say.value?(mode==='task'?'Check the time below, then tap Set reminder.':'Tap Save note to keep it.'):'Tap the red mic and speak.')});
+};
+if(!window.claude?.use&&SR){setupDict(nativeDict())}
+else if(window.claude?.use){
+  window.claude.use('dictation').then(setupDict).catch(()=>{dictReady=true;hint.textContent=noVoice});
+}else{dictReady=true;hint.textContent=noVoice}
+mic.onclick=()=>{
+  unlockAudio();
+  if(!dict){hint.textContent=dictReady?noVoice:'Getting the microphone ready… try again in a moment.';say.focus();return}
+  if(listening){dict.stop().catch(()=>{});return}
+  base=say.value.trim();
+  dict.start().catch(e=>{const r=String(e?.code||e?.message||e);hint.textContent=/not_granted/.test(r)?'Microphone not allowed. You can still type, or use your keyboard\'s mic key.':'Couldn\'t start listening. Tap the mic to try again.'});
+};
+
+/* ---------- list ---------- */
+const tick='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+function render(){
+  const notes=tasks.filter(t=>t.kind==='note').sort((a,b)=>b.created-a.created);
+  const tk=tasks.filter(t=>t.kind!=='note');
+  const live=tk.filter(t=>!t.done).sort((a,b)=>a.due-b.due);
+  const done=tk.filter(t=>t.done).sort((a,b)=>b.doneAt-a.doneAt);
+  $('nLive').textContent=live.length;$('nDone').textContent=done.length;$('nNotes').textContent=notes.length;
+  $('tLive').setAttribute('aria-selected',tab==='live');$('tDone').setAttribute('aria-selected',tab==='done');$('tNotes').setAttribute('aria-selected',tab==='notes');
+  const now=Date.now(),L=$('list');
+  const late=live.filter(t=>t.due<=now).length;
+  $('sub').textContent=live.length?`${live.length} to do`+(late?` · ${late} overdue`:''):"All clear. Speak a task, and I'll remind you.";
+  if(tab==='live'){
+    L.innerHTML=live.length?live.map(t=>{const d=new Date(t.due),c=t.due<=now?'late':dayDiff(d)===0?'today':'';
+      return `<div class="task" data-id="${esc(t.id)}"><button class="chk" data-a="done" aria-label="Mark done"><i>${tick}</i></button><div class="body"><div class="ttl">${esc(t.text)}</div><div class="due ${c}">${c==='late'?'Overdue · ':''}${esc(fmt(t.due))}</div>${t.said&&t.said!==t.text?`<div class="said">You said: “${esc(t.said)}”</div>`:''}</div><button class="mini" data-a="later">Later</button><button class="x" data-a="del" aria-label="Delete">×</button></div>`}).join('')
+      :'<p class="empty">Nothing to do right now.<br>Try saying “Pay electricity bill on Friday at 6 pm”.</p>';
+  }else if(tab==='notes'){
+    let last='',h='';
+    for(const t of notes){const d=new Date(t.created),k=sod(d).getTime();
+      if(k!==last){last=k;h+=`<h3 class="day" style="color:var(--blue)">${esc(dayDiff(d)>=-1?dayName(d):d.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</h3>`}
+      h+=`<div class="note task" data-id="${esc(t.id)}"><div class="body"><div class="ttl">${esc(t.text)}</div><div class="due">${esc(tm(d))}</div></div><button class="mini" data-a="copy">Copy</button><button class="mini" data-a="remind">Remind</button><button class="x" data-a="del" aria-label="Delete">×</button></div>`}
+    L.innerHTML=h||'<p class="empty">Switch to Note above, then speak. Everything you say is kept here as text.</p>';
+  }else{
+    let last='',h='';
+    for(const t of done){const d=new Date(t.doneAt),k=sod(d).getTime();
+      if(k!==last){last=k;h+=`<h3 class="day">${esc(dayDiff(d)>=-1?dayName(d):d.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</h3>`}
+      h+=`<div class="task done-row" data-id="${esc(t.id)}"><button class="chk done" data-a="undo" aria-label="Move back to live"><i>${tick}</i></button><div class="body"><div class="ttl">${esc(t.text)}</div><div class="due">Done at ${esc(tm(d))}</div></div><button class="mini" data-a="undo">Undo</button><button class="x" data-a="del" aria-label="Delete">×</button></div>`}
+    L.innerHTML=h||'<p class="empty">Ticked tasks will show here, grouped by the day you finished them.</p>';
+  }
+}
+$('list').onclick=e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const id=b.closest('.task').dataset.id,t=get(id);if(!t)return;
+  const a=b.dataset.a;
+  if(a==='done')put({...t,done:true,doneAt:Date.now()});
+  else if(a==='undo')put({...t,done:false,doneAt:null,fired:t.due<=Date.now()});
+  else if(a==='del')drop(id);
+  else if(a==='later')openLater(id);
+  else if(a==='copy'){navigator.clipboard?.writeText(t.text).then(()=>{b.textContent='Copied'},()=>{b.textContent='Not allowed'})}
+  else if(a==='remind'){setMode('task');say.value=t.text;base=t.text;preview();say.focus();scrollTo({top:0,behavior:'smooth'})}
+};
+$('tNotes').onclick=()=>{tab='notes';render()};
+$('tLive').onclick=()=>{tab='live';render()};
+$('tDone').onclick=()=>{tab='done';render()};
+
+/* ---------- schedule later ---------- */
+let laterId=null;
+function openLater(id){
+  const t=get(id);if(!t)return;laterId=id;
+  $('lW').textContent=t.text;
+  const n=new Date(),o=[['In 1 hour',Date.now()+36e5]];
+  const ev=new Date(n);ev.setHours(18,0,0,0);if(ev>n)o.push(['This evening, 6:00 PM',ev.getTime()]);
+  const tm10=new Date(n);tm10.setDate(n.getDate()+1);tm10.setHours(10,0,0,0);o.push(['Tomorrow, 10:00 AM',tm10.getTime()]);
+  const wk=new Date(n);wk.setDate(n.getDate()+((8-n.getDay())%7||7));wk.setHours(10,0,0,0);o.push([dayName(wk)+', 10:00 AM',wk.getTime()]);
+  $('lOpts').innerHTML=o.map(([l,v])=>`<button class="btn" data-v="${v}">${esc(l)}</button>`).join('');
+  $('lWhen').value=toInput(new Date(Math.max(t.due,Date.now()+36e5)));
+  $('later').hidden=false;
+}
+const resched=ms=>{const t=get(laterId);if(t)put({...t,due:ms,fired:false,done:false,doneAt:null});$('later').hidden=true;laterId=null};
+$('lOpts').onclick=e=>{const b=e.target.closest('button[data-v]');if(b)resched(+b.dataset.v)};
+$('lSave').onclick=()=>{const d=new Date($('lWhen').value);if(!isNaN(d))resched(d.getTime())};
+$('lX').onclick=()=>{$('later').hidden=true;laterId=null};
+
+/* ---------- ringing ---------- */
+let ac=null,ringing=null;
+function unlockAudio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}}
+addEventListener('pointerdown',unlockAudio);
+function beep(){try{if(!ac)return;for(let i=0;i<3;i++){const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+i*.35;o.frequency.value=880;g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(.3,s+.02);g.gain.exponentialRampToValueAtTime(.0001,s+.25);o.connect(g).connect(ac.destination);o.start(s);o.stop(s+.3)}}catch(e){}try{navigator.vibrate?.([200,100,200])}catch(e){}}
+function check(){
+  if(ringing||!$('later').hidden)return;
+  const t=tasks.filter(x=>x.kind!=='note'&&!x.done&&!x.fired&&x.due<=Date.now()).sort((a,b)=>a.due-b.due)[0];
+  if(!t)return;
+  ringing=t.id;$('aT').textContent=t.text;$('aW').textContent='Due '+fmt(t.due);$('alarm').hidden=false;
+  document.title='⏰ '+t.text;beep();notify(t);
+}
+const closeAlarm=()=>{$('alarm').hidden=true;document.title='Voice reminders';const id=ringing;ringing=null;return get(id)};
+$('aDone').onclick=()=>{const t=closeAlarm();if(t)put({...t,fired:true,done:true,doneAt:Date.now()});setTimeout(check,400)};
+$('aSnz').onclick=()=>{const t=closeAlarm();if(t)put({...t,due:Date.now()+6e5,fired:false})};
+$('aLater').onclick=()=>{const t=closeAlarm();if(t){put({...t,fired:true});openLater(t.id)}};
+setInterval(()=>{check();if(!ringing)render()},15000);
+
+/* ---------- sync across devices ---------- */
+if(window.claude?.use){(async()=>{try{
+  const [d,u]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
+  if(!d||!u)return;const id=await u.id();if(!id)return;db=d;uid=id;
+  let first=true;
+  db.collection('data/users/'+uid).onSnapshot(snap=>{
+    const remote=snap.docs.map(x=>x.data());
+    if(first&&!snap.metadata?.fromCache){first=false;
+      const ids=new Set(remote.map(r=>r.id));
+      for(const t of tasks)if(!ids.has(t.id)){remote.push(t);db.doc('data/users/'+uid+'/'+t.id).set(t).catch(()=>{})}
+    }else if(first)return;
+    tasks=remote;cache();if(!ringing)render();check();
+    $('sync').textContent='Saved to your account, so your list follows you across devices. Reminders ring while this page is open.';
+  },()=>{});
+}catch(e){}})()}
+
+/* ---------- home-screen app: notifications ---------- */
+let swReg=null;
+if(!window.claude?.use&&'serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(r=>{swReg=r}).catch(()=>{})}
+const nb=$('notif');
+if(!window.claude?.use&&'Notification' in window&&Notification.permission==='default')nb.hidden=false;
+nb.onclick=()=>{Notification.requestPermission().then(p=>{nb.hidden=true;hint.textContent=p==='granted'?'Notifications on. Keep the app open in the background for reminders to pop up.':'Notifications blocked. Reminders will still ring inside the app.'})};
+function notify(t){try{if(!('Notification' in window)||Notification.permission!=='granted')return;const o={body:'Due '+fmt(t.due),tag:t.id,requireInteraction:true,icon:'icon-192.png'};if(swReg)swReg.showNotification(t.text,o);else new Notification(t.text,o)}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){check();render()}});
+
+render();check();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#say,#when').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
